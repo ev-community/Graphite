@@ -43,6 +43,7 @@ namespace graphite::qd {
 
     public:
         explicit rle(std::shared_ptr<data::data> data, int64_t id = 0, std::string name = "");
+        explicit rle(std::shared_ptr<qd::surface> surface, qd::size frame_size);
         rle(qd::size frame_size, uint16_t frame_count);
 
         static auto load_resource(int64_t id) -> std::shared_ptr<rle>;
@@ -51,6 +52,7 @@ namespace graphite::qd {
         [[nodiscard]] auto frames() const -> std::vector<qd::rect>;
 
         [[nodiscard]] auto frame_count() const -> int;
+        [[nodiscard]] auto frame_size() const -> qd::size;
         [[nodiscard]] auto frame_rect(int frame) const -> qd::rect;
         [[nodiscard]] auto frame_surface(int frame) const -> std::shared_ptr<qd::surface>;
         auto write_frame(int frame, const std::shared_ptr<qd::surface>& surface) -> void;

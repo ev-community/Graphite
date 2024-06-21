@@ -33,6 +33,19 @@ graphite::qd::rle::rle(qd::size frame_size, uint16_t frame_count)
                                               m_grid_size.height() * m_frame_size.height());
 }
 
+graphite::qd::rle::rle(std::shared_ptr<qd::surface> surface, qd::size frame_size)
+    : m_id(0), m_name("RLE"), m_surface(surface), m_frame_size(frame_size), m_bpp(16), m_palette_id(0)
+{
+    // Determine what the grid will be.
+    auto grid_width = surface->size().width() / frame_size.width();
+    auto grid_height = surface->size().height() / frame_size.height();
+    m_grid_size = qd::size(static_cast<int16_t>(grid_width),
+                           static_cast<int16_t>(grid_height));
+
+    // Determine the frame count.
+    m_frame_count = grid_width * grid_height;
+}
+
 auto graphite::qd::rle::load_resource(int64_t id) -> std::shared_ptr<graphite::qd::rle>
 {
     if (auto rle_res = graphite::rsrc::manager::shared_manager().find("rlëD", id).lock()) {
@@ -58,9 +71,14 @@ auto graphite::qd::rle::frame_count() const -> int
     return static_cast<int>(m_frame_count);
 }
 
+auto graphite::qd::rle::frame_size() const -> qd::size
+{
+    return m_frame_size;
+}
+
 auto graphite::qd::rle::frame_rect(int frame) const -> graphite::qd::rect
 {
-    return qd::rect((frame % rle_grid_width) * m_frame_size.width(), (frame / rle_grid_width) * m_frame_size.height(),
+    return qd::rect((frame % m_grid_size.width()) * m_frame_size.width(), (frame / m_grid_size.width()) * m_frame_size.height(),
                     m_frame_size.width(), m_frame_size.height());
 }
 
@@ -210,7 +228,7 @@ auto graphite::qd::rle::parse(data::reader &reader) -> void
 
 auto graphite::qd::rle::surface_offset(int32_t frame, int32_t line) const -> uint64_t
 {
-    qd::point fo(frame % rle_grid_width, frame / rle_grid_width);
+    qd::point fo(frame % m_grid_size.width(), frame / m_grid_size.width());
     qd::point p(fo.x() * m_frame_size.width(), (fo.y() * m_frame_size.height()) + line);
     return static_cast<uint64_t>(p.y() * m_surface->size().width() + p.x());
 }
