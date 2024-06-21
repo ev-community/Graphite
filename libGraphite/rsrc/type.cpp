@@ -64,9 +64,7 @@ auto graphite::rsrc::type::count() const -> std::size_t
 auto graphite::rsrc::type::add_resource(const std::shared_ptr<graphite::rsrc::resource>& resource) -> void
 {
     // Search for an existing instance of this resource (same id)
-    m_resources.erase(std::remove_if(m_resources.begin(), m_resources.end(), [resource] (const auto& item) {
-        return item->id() == resource->id();
-    }), m_resources.end());
+    remove(resource->id());
 
 	m_resources.push_back(resource);
 }
@@ -84,6 +82,13 @@ auto graphite::rsrc::type::get(int16_t id) const -> std::weak_ptr<graphite::rsrc
         }
     }
     return std::weak_ptr<graphite::rsrc::resource>();
+}
+
+auto graphite::rsrc::type::remove(int16_t id) -> void
+{
+    m_resources.erase(std::remove_if(m_resources.begin(), m_resources.end(), [id] (const auto& item) {
+        return item->id() == id;
+    }), m_resources.end());
 }
 
 auto graphite::rsrc::type::get(const std::string &name_prefix) const -> std::vector<std::shared_ptr<resource>>

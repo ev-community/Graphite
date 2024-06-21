@@ -84,6 +84,14 @@ auto graphite::rsrc::resource::type_code() const -> std::string
 	}
 }
 
+auto graphite::rsrc::resource::remove() -> void
+{
+    if (auto type = m_type.lock()) {
+        type->remove(m_id);
+        m_type.reset();
+    }
+}
+
 
 // MARK: - Data
 

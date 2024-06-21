@@ -81,6 +81,11 @@ namespace graphite::rsrc {
     	 */
     	[[nodiscard]] auto get(int16_t id) const -> std::weak_ptr<resource>;
 
+        /**
+         * Removes the resource with the specified ID.
+         */
+        auto remove(int16_t id) -> void;
+
     	/**
     	 * Returns a set of resources whose name begins with the specified text, or matches wholly.
     	 */

@@ -90,6 +90,11 @@ namespace graphite::rsrc {
     	 */
     	[[nodiscard]] auto type_code() const -> std::string;
 
+        /**
+         * Remove the resource from its type container.
+         */
+        auto remove() -> void;
+
     	/**
     	 * Returns a shared pointer to the contained data.
     	 */
