@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 #include <stdexcept>
+#include <algorithm>
 #include "libGraphite/rsrc/file.hpp"
 #include "libGraphite/data/reader.hpp"
 #include "libGraphite/rsrc/classic.hpp"
@@ -152,6 +153,11 @@ auto graphite::rsrc::file::write(const std::string& path, enum graphite::rsrc::f
 
 	// Update the file path accordingly.
     m_path = write_path;
+
+    // Remove empty types
+    m_types.erase(std::remove_if(m_types.begin(), m_types.end(), [] (const auto& item) {
+        return item->count() == 0;
+    }), m_types.end());
 
 	// Perform the write operation...
 	switch (fmt) {
