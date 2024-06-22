@@ -201,11 +201,14 @@ auto graphite::rsrc::classic::write(const std::string& path, const std::vector<s
     const uint16_t resource_type_length = 8;
     const uint16_t resource_length = 12;
     uint16_t type_list_offset = 28; // The type list is 28 bytes from the start of the resource map.
-    uint16_t name_list_offset = type_list_offset + (types.size() * resource_type_length) + (resource_count * resource_length) + sizeof(uint16_t);
-    
+    unsigned long name_list_offset = type_list_offset + (types.size() * resource_type_length) + (resource_count * resource_length) + sizeof(uint16_t);
+    if (name_list_offset > std::numeric_limits<uint16_t>::max()) {
+        throw std::runtime_error("Attempted to write name list offset exceeding maximum value.");
+    }
+
     writer->write_short(0x0000);
     writer->write_short(type_list_offset);
-    writer->write_short(name_list_offset);
+    writer->write_short(static_cast<uint16_t>(name_list_offset));
 
     // Now moving on to actually writing each of the type descriptors into the data.
     uint16_t resource_offset = sizeof(uint16_t) + (types.size() * resource_type_length);
