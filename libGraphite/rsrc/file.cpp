@@ -23,6 +23,7 @@
 #include "libGraphite/data/reader.hpp"
 #include "libGraphite/rsrc/classic.hpp"
 #include "libGraphite/rsrc/extended.hpp"
+#include "libGraphite/rsrc/appledouble.hpp"
 #include "libGraphite/rsrc/rez.hpp"
 
 // MARK: - Construct
