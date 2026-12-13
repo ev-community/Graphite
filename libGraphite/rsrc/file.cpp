@@ -24,6 +24,7 @@
 #include "libGraphite/rsrc/classic.hpp"
 #include "libGraphite/rsrc/extended.hpp"
 #include "libGraphite/rsrc/appledouble.hpp"
+#include "libGraphite/rsrc/macbinary.hpp"
 #include "libGraphite/rsrc/rez.hpp"
 
 // MARK: - Construct
@@ -95,6 +96,10 @@ auto graphite::rsrc::file::read(const std::string& path) -> void
 	}
 	else if (reader->read_long(0, graphite::data::reader::mode::peek) == 'BRGR') {
 		m_format = graphite::rsrc::file::format::rez;
+	}
+	else if(graphite::rsrc::macbinary::check(reader)) {
+		encoded_size = graphite::rsrc::macbinary::length(reader);
+		m_format = graphite::rsrc::file::format::classic;
 	}
 	else if(reader->read_long(0, graphite::data::reader::mode::peek) == 0x00051607) {
 		encoded_size = graphite::rsrc::appledouble::validate(reader);
