@@ -22,10 +22,10 @@
 #include "libGraphite/data/reader.hpp"
 #include "libGraphite/data/writer.hpp"
 
-#if !defined(GRAPHITE_RSRC_APPLEDOUBLE)
-#define GRAPHITE_RSRC_APPLEDOUBLE
+#if !defined(GRAPHITE_RSRC_APPLEFILE)
+#define GRAPHITE_RSRC_APPLEFILE
 
-namespace graphite::rsrc::appledouble {
+namespace graphite::rsrc::applefile {
     auto validate(const std::shared_ptr<graphite::data::reader>& reader) -> uint32_t;
 }
 

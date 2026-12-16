@@ -24,7 +24,7 @@
 #include "libGraphite/data/reader.hpp"
 #include "libGraphite/rsrc/classic.hpp"
 #include "libGraphite/rsrc/extended.hpp"
-#include "libGraphite/rsrc/appledouble.hpp"
+#include "libGraphite/rsrc/applefile.hpp"
 #include "libGraphite/rsrc/macbinary.hpp"
 #include "libGraphite/rsrc/rez.hpp"
 
@@ -102,8 +102,12 @@ auto graphite::rsrc::file::read(const std::string& path) -> void
 		encoded_size = graphite::rsrc::macbinary::length(reader);
 		m_format = graphite::rsrc::file::format::classic;
 	}
+	else if(reader->read_long(0, graphite::data::reader::mode::peek) == 0x00051600) {
+		encoded_size = graphite::rsrc::applefile::validate(reader);
+		m_format = graphite::rsrc::file::format::classic;
+	}
 	else if(reader->read_long(0, graphite::data::reader::mode::peek) == 0x00051607) {
-		encoded_size = graphite::rsrc::appledouble::validate(reader);
+		encoded_size = graphite::rsrc::applefile::validate(reader);
 		m_format = graphite::rsrc::file::format::classic;
 	} else {
 		m_format = graphite::rsrc::file::format::classic;
