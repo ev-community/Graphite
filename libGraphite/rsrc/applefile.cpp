@@ -18,22 +18,22 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#include "libGraphite/rsrc/appledouble.hpp"
+#include "libGraphite/rsrc/applefile.hpp"
 #include "libGraphite/encoding/macroman/macroman.hpp"
 
 const uint64_t HEADER_SIZE = 26;
 
-auto graphite::rsrc::appledouble::validate(const std::shared_ptr<graphite::data::reader>& reader) -> uint32_t
+auto graphite::rsrc::applefile::validate(const std::shared_ptr<graphite::data::reader>& reader) -> uint32_t
 {
   auto version = reader->read_long(4);
   if (version != 0x00010000 && version != 0x00020000) {
-    throw std::runtime_error("Unsupported AppleDouble version");
+    throw std::runtime_error("Unsupported Apple Encoded file version");
   }
 
   auto entry_count = reader->read_short(16);
   auto table_size = (uint64_t)entry_count * 12;
   if (table_size > reader->size() - HEADER_SIZE) {
-      throw std::runtime_error("AppleDouble entry table extends beyond the file");
+      throw std::runtime_error("Entry table extends beyond the file");
   }
 
   auto found = false;
