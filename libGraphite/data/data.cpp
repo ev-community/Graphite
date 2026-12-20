@@ -26,13 +26,13 @@
 graphite::data::data::data(enum graphite::data::byte_order bo)
     : m_bo(bo), m_data(std::make_shared<std::vector<char>>(0)), m_start(0), m_size(0)
 {
-    
+
 }
 
 graphite::data::data::data(std::size_t capacity, enum graphite::data::byte_order bo)
     : m_bo(bo), m_data(std::make_shared<std::vector<char>>(0)), m_start(0), m_size(capacity)
 {
-    
+
 }
 
 graphite::data::data::data(std::shared_ptr<std::vector<char>> bytes, std::size_t size, std::size_t start, enum graphite::data::byte_order bo)
@@ -47,10 +47,10 @@ graphite::data::data::data(std::shared_ptr<std::vector<char>> bytes, std::size_t
 
 auto graphite::data::data::relative_offset(int64_t offset) const -> int64_t
 {
-	if (offset > m_size || offset < 0) {
-		throw std::out_of_range("Attempted to calculate an offset that went beyond the boundaries of the data slice.");
-	}
-	return m_start + offset;
+    if (offset > m_size || offset < 0) {
+        throw std::out_of_range("Attempted to calculate an offset that went beyond the boundaries of the data slice.");
+    }
+    return m_start + offset;
 }
 
 // MARK: - Size
@@ -93,7 +93,10 @@ auto graphite::data::data::get() -> std::shared_ptr<std::vector<char>>
 
 auto graphite::data::data::at(std::size_t offset) const -> char
 {
-	return m_data->at(relative_offset(offset));
+    if (offset >= m_size || offset < 0) {
+        throw std::out_of_range("Attempted to access data beyond the boundaries of the data slice.");
+    }
+    return m_data->at(m_start + offset);
 }
 
 // MARK: - Writer Assistance
@@ -102,4 +105,3 @@ auto graphite::data::data::resync_size() -> void
 {
     m_size = m_data->size();
 }
-
