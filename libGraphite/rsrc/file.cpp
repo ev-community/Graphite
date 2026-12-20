@@ -33,14 +33,14 @@
 graphite::rsrc::file::file(std::string path)
     : m_path(std::move(path))
 {
-	read(m_path);
+    read(m_path);
 }
 
 // MARK: - Accessors
 
 auto graphite::rsrc::file::type_count() const -> std::size_t
 {
-	return m_types.size();
+    return m_types.size();
 }
 
 auto graphite::rsrc::file::types() const -> std::vector<std::shared_ptr<type>>
@@ -50,7 +50,7 @@ auto graphite::rsrc::file::types() const -> std::vector<std::shared_ptr<type>>
 
 auto graphite::rsrc::file::current_format() const -> graphite::rsrc::file::format
 {
-	return m_format;
+    return m_format;
 }
 
 auto graphite::rsrc::file::name() const -> std::string
@@ -85,77 +85,80 @@ auto graphite::rsrc::file::path() const -> std::string
 
 auto graphite::rsrc::file::read(const std::string& path) -> void
 {
-	// Load the file data and prepare to parse the contents of the resource
-	// file. We also need to keep hold of the actual internal data.
-	auto reader = std::make_shared<graphite::data::reader>(path);
-	m_data = reader->get();
-	auto encoded_size = 0;
+    // Load the file data and prepare to parse the contents of the resource
+    // file. We also need to keep hold of the actual internal data.
+    auto reader = std::make_shared<graphite::data::reader>(path);
+    m_data = reader->get();
+    auto encoded_size = 0;
 
-	// 1. Determine the file format and validity.
-	if (reader->read_quad(0, graphite::data::reader::mode::peek) == 1) {
-		m_format = graphite::rsrc::file::format::extended;
-	}
-	else if (reader->read_long(0, graphite::data::reader::mode::peek) == 'BRGR') {
-		m_format = graphite::rsrc::file::format::rez;
-	}
-	else if(graphite::rsrc::macbinary::check(reader)) {
-		encoded_size = graphite::rsrc::macbinary::length(reader);
-		m_format = graphite::rsrc::file::format::classic;
-	}
-	else if(reader->read_long(0, graphite::data::reader::mode::peek) == 0x00051600) {
-		encoded_size = graphite::rsrc::applefile::validate(reader);
-		m_format = graphite::rsrc::file::format::classic;
-	}
-	else if(reader->read_long(0, graphite::data::reader::mode::peek) == 0x00051607) {
-		encoded_size = graphite::rsrc::applefile::validate(reader);
-		m_format = graphite::rsrc::file::format::classic;
-	} else {
-		m_format = graphite::rsrc::file::format::classic;
-	}
+    // 1. Determine the file format and validity.
+    if (reader->read_quad(0, graphite::data::reader::mode::peek) == 1) {
+        m_format = graphite::rsrc::file::format::extended;
+    }
+    else if (reader->read_long(0, graphite::data::reader::mode::peek) == 'BRGR') {
+        m_format = graphite::rsrc::file::format::rez;
+    }
+    else if (graphite::rsrc::macbinary::check(reader)) {
+        encoded_size = graphite::rsrc::macbinary::length(reader);
+        m_format = graphite::rsrc::file::format::classic;
+    }
+    else if (reader->read_long(0, graphite::data::reader::mode::peek) == 0x00051600) {
+        // AppleSingle
+        encoded_size = graphite::rsrc::applefile::validate(reader);
+        m_format = graphite::rsrc::file::format::classic;
+    }
+    else if (reader->read_long(0, graphite::data::reader::mode::peek) == 0x00051607) {
+        // AppleDouble
+        encoded_size = graphite::rsrc::applefile::validate(reader);
+        m_format = graphite::rsrc::file::format::classic;
+    }
+    else {
+        m_format = graphite::rsrc::file::format::classic;
+    }
 
-	// 2. Launch the appropriate parser for the current format of the file.
-	switch (m_format) {
-		case graphite::rsrc::file::format::classic: {
-			if (encoded_size) {
-					auto data = std::make_shared<std::vector<char>>(encoded_size+1);
-					*data = reader->read_bytes(encoded_size);
-					m_data = std::make_shared<graphite::data::data>(data, encoded_size);
-					auto reader = std::make_shared<graphite::data::reader>(m_data, 0);
-					m_types = graphite::rsrc::classic::parse(reader);
-					break;
-			}
-			m_types = graphite::rsrc::classic::parse(reader);
-			break;
-		}
-		case graphite::rsrc::file::format::extended: {
-			m_types = graphite::rsrc::extended::parse(reader);
-			break;
-		}
-		case graphite::rsrc::file::format::rez: {
-			m_types = graphite::rsrc::rez::parse(reader);
-			break;
-		}
+    // 2. Launch the appropriate parser for the current format of the file.
+    switch (m_format) {
+        case graphite::rsrc::file::format::classic: {
+            if (encoded_size) {
+                auto data = std::make_shared<std::vector<char>>(encoded_size+1);
+                *data = reader->read_bytes(encoded_size);
+                m_data = std::make_shared<graphite::data::data>(data, encoded_size);
+                auto reader = std::make_shared<graphite::data::reader>(m_data, 0);
+                m_types = graphite::rsrc::classic::parse(reader);
+                break;
+            }
+            m_types = graphite::rsrc::classic::parse(reader);
+            break;
+        }
+        case graphite::rsrc::file::format::extended: {
+            m_types = graphite::rsrc::extended::parse(reader);
+            break;
+        }
+        case graphite::rsrc::file::format::rez: {
+            m_types = graphite::rsrc::rez::parse(reader);
+            break;
+        }
 
-		default:
-			throw std::runtime_error("Resource File format not currently handled.");
-			break;
-	}
+        default:
+            throw std::runtime_error("Resource File format not currently handled.");
+            break;
+    }
 }
 
 // MARK: - File Writing
 
 auto graphite::rsrc::file::write(const std::string& path, enum graphite::rsrc::file::format fmt) -> void
 {
-	// Determine the correct location to save to, or throw an error.
-	auto write_path = path;
-	if (path.empty()) {
-		if (m_path.empty()) {
-			throw std::runtime_error("Unable to write resource file to disk. No save location provided.");
-		}
-		write_path = m_path;
-	}
+    // Determine the correct location to save to, or throw an error.
+    auto write_path = path;
+    if (path.empty()) {
+        if (m_path.empty()) {
+            throw std::runtime_error("Unable to write resource file to disk. No save location provided.");
+        }
+        write_path = m_path;
+    }
 
-	// Update the file path accordingly.
+    // Update the file path accordingly.
     m_path = write_path;
 
     // Remove empty types
@@ -163,22 +166,22 @@ auto graphite::rsrc::file::write(const std::string& path, enum graphite::rsrc::f
         return item->count() == 0;
     }), m_types.end());
 
-	// Perform the write operation...
-	switch (fmt) {
-		case graphite::rsrc::file::format::classic: {
-			graphite::rsrc::classic::write(write_path, m_types);
-			break;
-		}
-		case graphite::rsrc::file::format::extended: {
-			graphite::rsrc::extended::write(write_path, m_types);
-			break;
-		}
-		case graphite::rsrc::file::format::rez: {
-			graphite::rsrc::rez::write(write_path, m_types);
-			break;
-		}
-	}
-	
+    // Perform the write operation...
+    switch (fmt) {
+        case graphite::rsrc::file::format::classic: {
+            graphite::rsrc::classic::write(write_path, m_types);
+            break;
+        }
+        case graphite::rsrc::file::format::extended: {
+            graphite::rsrc::extended::write(write_path, m_types);
+            break;
+        }
+        case graphite::rsrc::file::format::rez: {
+            graphite::rsrc::rez::write(write_path, m_types);
+            break;
+        }
+    }
+
 }
 
 // MARK: - Resource Managemnet
