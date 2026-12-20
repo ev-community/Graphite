@@ -90,25 +90,21 @@ auto graphite::rsrc::file::read(const std::string& path) -> void
     auto reader = std::make_shared<graphite::data::reader>(path);
     m_data = reader->get();
     auto encoded_size = 0;
+    auto signature = reader->read_long(0, graphite::data::reader::mode::peek);
 
     // 1. Determine the file format and validity.
-    if (reader->read_quad(0, graphite::data::reader::mode::peek) == 1) {
+    if (signature == graphite::rsrc::extended::extended_signature) {
         m_format = graphite::rsrc::file::format::extended;
     }
-    else if (reader->read_long(0, graphite::data::reader::mode::peek) == 'BRGR') {
+    else if (signature == graphite::rsrc::rez::rez_signature) {
         m_format = graphite::rsrc::file::format::rez;
     }
     else if (graphite::rsrc::macbinary::check(reader)) {
         encoded_size = graphite::rsrc::macbinary::length(reader);
         m_format = graphite::rsrc::file::format::classic;
     }
-    else if (reader->read_long(0, graphite::data::reader::mode::peek) == 0x00051600) {
-        // AppleSingle
-        encoded_size = graphite::rsrc::applefile::validate(reader);
-        m_format = graphite::rsrc::file::format::classic;
-    }
-    else if (reader->read_long(0, graphite::data::reader::mode::peek) == 0x00051607) {
-        // AppleDouble
+    else if (signature == 0x00051600 || signature == 0x00051607) {
+        // AppleSingle/AppleDouble
         encoded_size = graphite::rsrc::applefile::validate(reader);
         m_format = graphite::rsrc::file::format::classic;
     }

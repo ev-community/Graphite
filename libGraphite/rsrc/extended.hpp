@@ -30,6 +30,8 @@
 
 namespace graphite::rsrc::extended {
 
+    const uint32_t extended_signature = 'RSRX';
+
     /**
      * Parse the specified/provided data object that represents a resource file
      * into a list of resource types.
