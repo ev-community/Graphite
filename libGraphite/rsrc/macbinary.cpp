@@ -25,6 +25,7 @@
 // Header of 128 bytes
 // Data Fork (if it has one), padded with nulls to a multiple of 128 bytes
 // Resource Fork (if it has one), padded with nulls to a multiple of 128 bytes
+// Supports MacBinary II and III
 
 const uint64_t HEADER_SIZE = 128;
 
@@ -36,9 +37,16 @@ auto graphite::rsrc::macbinary::check(const std::shared_ptr<graphite::data::read
     if (reader->read_byte(0, graphite::data::reader::mode::peek) != 0) {
         return false;
     }
-    if (reader->read_long(102, graphite::data::reader::mode::peek) != 0x6D42494E) {
+
+    auto version = reader->read_byte(122, graphite::data::reader::mode::peek);
+    if (version == 0) {
+        if (reader->read_long(102, graphite::data::reader::mode::peek) != 'mBIN') {
+            return false;
+        }
+    } else if (version != 129 && version != 130) {
         return false;
     }
+
     // CRC-16/XMODEM over header bytes 0–123
     std::uint16_t crc = 0;
     for (int i = 0; i < 124; ++i) {
