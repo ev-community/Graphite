@@ -31,39 +31,53 @@ auto graphite::rsrc::rez::parse(const std::shared_ptr<graphite::data::reader>& r
         throw std::runtime_error("[Rez File] Preamble 'signature' mismatch.");
     }
     reader->get()->set_byte_order(graphite::data::byte_order::lsb);
-    if (reader->read_long() != rez_version) {
-        throw std::runtime_error("[Rez File] Preamble 'version' mismatch.");
+    if (reader->read_long() != num_groups) {
+        throw std::runtime_error("[Rez File] Preamble 'num_groups' mismatch.");
     }
     auto header_length = reader->read_long();
-    
+
+    // "New" format has 3 compression codecs, "old" format has group type
+    // Determine which format this is the same way BurgerLib does
+    auto group_type = reader->read_long();
+    auto old_format = (group_type >> 24) < 32;
+    if (!old_format) {
+        // "New" format, skip compression codecs
+        reader->move(8);
+    }
+
     // Read the header
-    reader->move(4); // Unknown value
     auto first_index = reader->read_long();
     auto count = reader->read_long();
-    uint32_t expected_header_length = 12 + (count * resource_offset_length) + static_cast<uint32_t>(map_name.size()+1);
+    uint32_t expected_header_length = 12 + (count * 12) + static_cast<uint32_t>(map_name.size()+1);
+    if (!old_format) {
+        expected_header_length += -4 + (count * 4);
+    }
     if (header_length != expected_header_length) {
         throw std::runtime_error("[Rez File] Preamble 'header_length' mismatch.");
     }
-    
+
     // Record the offsets
     std::vector<uint64_t> offsets;
     std::vector<uint64_t> sizes;
     for (auto res_idx = 0; res_idx < count; res_idx++) {
         offsets.push_back(static_cast<uint64_t>(reader->read_long()));
         sizes.push_back(static_cast<uint64_t>(reader->read_long()));
-        reader->move(4); // Unknown value
+        reader->move(4); // Name offset
+        if (!old_format) {
+            reader->move(4); // Compressed size
+        }
     }
     if (reader->read_cstr() != map_name) {
         throw std::runtime_error("[Rez File] Header 'map_name' mismatch.");
     }
-    
+
     // Read the resource map header
     reader->get()->set_byte_order(graphite::data::byte_order::msb);
     auto map_offset = offsets.back();
     reader->set_position(map_offset);
     reader->move(4); // Unknown value
     auto type_count = reader->read_long();
-    
+
     // Read the types
     std::vector<std::shared_ptr<graphite::rsrc::type>> types;
     for (auto type_idx = 0; type_idx < type_count; type_idx++) {
@@ -71,10 +85,10 @@ auto graphite::rsrc::rez::parse(const std::shared_ptr<graphite::data::reader>& r
         auto type_offset = static_cast<int64_t>(reader->read_long());
         auto count = reader->read_long();
         auto type = std::make_shared<graphite::rsrc::type>(code);
-        
+
         reader->save_position();
         reader->set_position(map_offset + type_offset);
-        
+
         // Read the resource info
         for (auto res_idx = 0; res_idx < count; res_idx++) {
             auto index = reader->read_long();
@@ -86,20 +100,20 @@ auto graphite::rsrc::rez::parse(const std::shared_ptr<graphite::data::reader>& r
             // The name is padded to 256 bytes - note the end position before reading the cstr
             auto nextOffset = reader->position() + 256;
             auto name = reader->read_cstr();
-            
+
             // Read the resource's data
             reader->set_position(offsets[index-first_index]);
             auto slice = reader->read_data(sizes[index-first_index]);
             reader->set_position(nextOffset);
-            
+
             auto resource = std::make_shared<graphite::rsrc::resource>(id, type, name, slice);
             type->add_resource(resource);
         }
-        
+
         reader->restore_position();
         types.push_back(type);
     }
-    
+
     return types;
 }
 
@@ -117,22 +131,55 @@ auto graphite::rsrc::rez::write(const std::string& path, const std::vector<std::
 
     // The resource map itself is considered an entry for the offsets in the header
     uint32_t entry_count = resource_count + 1;
+    uint32_t total_resource_size = 0;
+    for (const auto& type : types) {
+        for (const auto& resource : type->resources()) {
+            total_resource_size += static_cast<uint32_t>(resource->data()->size());
+        }
+    }
 
     // Calculate header length - this is from the end of the preamble to the start of the resource data
-    uint32_t header_length = 12 + (entry_count * resource_offset_length) + static_cast<uint32_t>(map_name.size()+1);
+    // Start by calculating using the old format
+    uint32_t preamble_length = 12;
+    uint32_t group_header_length = 12;
+    uint32_t resource_offset_length = 12;
+    uint32_t name_list_offset = group_header_length + (entry_count * resource_offset_length);
+    uint32_t header_length = name_list_offset + static_cast<uint32_t>(map_name.size()+1);
+    // In old format, upper 3 offset bits are flags
+    // If offsets would be too big for the old format then switch to new format
+    uint32_t max_old_offset = 1 << 29;
+    auto old_format = (preamble_length + header_length + total_resource_size) < max_old_offset;
+    if (!old_format) {
+        preamble_length = 24;
+        group_header_length = 8;
+        resource_offset_length = 16;
+        name_list_offset = group_header_length + (entry_count * resource_offset_length);
+        header_length = name_list_offset + static_cast<uint32_t>(map_name.size()+1);
+    }
 
     // Write the preamble
     writer->write_long(rez_signature);
     writer->data()->set_byte_order(graphite::data::byte_order::lsb);
-    writer->write_long(rez_version);
+    writer->write_long(num_groups);
     writer->write_long(header_length);
+    if (!old_format) {
+        // Unsure exactly what should go in the codecs, but it can't just be 0 or else it will be
+        // interpreted as the old format
+        writer->data()->set_byte_order(graphite::data::byte_order::msb);
+        writer->write_long('none');
+        writer->write_long('none');
+        writer->write_long('none');
+        writer->data()->set_byte_order(graphite::data::byte_order::lsb);
+    }
 
     // Calculate the offset to the first resource data
-    uint32_t resource_offset = static_cast<uint32_t>(writer->size()) + header_length;
+    uint32_t resource_offset = preamble_length + header_length;
 
     // Write the header
     uint32_t index = 1; // Index of first resource, starting at 1
-    writer->write_long(1); // Unknown value
+    if (old_format) {
+        writer->write_long(1); // Group type
+    }
     writer->write_long(index);
     writer->write_long(entry_count);
     for (const auto& type : types) {
@@ -142,7 +189,10 @@ auto graphite::rsrc::rez::write(const std::string& path, const std::vector<std::
             auto size = data->size();
             writer->write_long(resource_offset);
             writer->write_long(static_cast<uint32_t>(size));
-            writer->write_long(0); // Unknown value
+            writer->write_long(0); // Name offset (name is stored in the resource map instead)
+            if (!old_format) {
+                writer->write_long(0); // Compressed size (not compressed)
+            }
             resource_offset += size;
         }
     }
@@ -154,7 +204,10 @@ auto graphite::rsrc::rez::write(const std::string& path, const std::vector<std::
     // Write the offset and size of the resource map
     writer->write_long(resource_offset);
     writer->write_long(map_length);
-    writer->write_long(12 + (entry_count * resource_offset_length)); // Unknown value
+    writer->write_long(name_list_offset);
+    if (!old_format) {
+        writer->write_long(0); // Compressed size (not compressed)
+    }
 
     // Write the name of the resource map
     writer->write_cstr(map_name);
@@ -169,7 +222,7 @@ auto graphite::rsrc::rez::write(const std::string& path, const std::vector<std::
     // Write the resource map as big endian
     // Map header
     writer->data()->set_byte_order(graphite::data::byte_order::msb);
-    writer->write_long(8); // Unknown value
+    writer->write_long(8); // Map header length
     writer->write_long(type_count);
 
     // Type counts and offsets
