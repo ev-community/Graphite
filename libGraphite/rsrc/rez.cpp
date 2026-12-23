@@ -19,6 +19,8 @@
 // SOFTWARE.
 
 #include <iostream>
+#include <string_view>
+#include <unordered_map>
 #include "libGraphite/rsrc/rez.hpp"
 #include "libGraphite/encoding/macroman/macroman.hpp"
 
@@ -174,6 +176,9 @@ auto graphite::rsrc::rez::write(const std::string& path, const std::vector<std::
 
     // Calculate the offset to the first resource data
     uint32_t resource_offset = preamble_length + header_length;
+    // Keep track of resource data and their offsets so we can deduplicate where possible
+    std::unordered_map<std::string_view, uint32_t> offsets;
+    std::vector<std::shared_ptr<graphite::rsrc::resource>> resources_to_write;
 
     // Write the header
     uint32_t index = 1; // Index of first resource, starting at 1
@@ -187,13 +192,20 @@ auto graphite::rsrc::rez::write(const std::string& path, const std::vector<std::
             // Get the data for the resource and determine its size.
             auto data = resource->data();
             auto size = data->size();
-            writer->write_long(resource_offset);
+            // Create a string_view from the data to use as a key in the offsets map
+            char *start = data->get()->data() + data->start();
+            std::string_view key(start, size);
+            auto [it, inserted] = offsets.try_emplace(key, resource_offset);
+            writer->write_long(it->second);
             writer->write_long(static_cast<uint32_t>(size));
             writer->write_long(0); // Name offset (name is stored in the resource map instead)
             if (!old_format) {
                 writer->write_long(0); // Compressed size (not compressed)
             }
-            resource_offset += size;
+            if (inserted) {
+                resource_offset += size;
+                resources_to_write.push_back(resource);
+            }
         }
     }
 
@@ -213,10 +225,8 @@ auto graphite::rsrc::rez::write(const std::string& path, const std::vector<std::
     writer->write_cstr(map_name);
 
     // Write each resource
-    for (const auto& type : types) {
-        for (const auto& resource : type->resources()) {
-            writer->write_data(resource->data());
-        }
+    for (const auto& resource : resources_to_write) {
+        writer->write_data(resource->data());
     }
 
     // Write the resource map as big endian
